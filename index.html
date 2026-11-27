@@ -1,3 +1,4 @@
+<!-- EvEn V46 (2026-11-27, Claude): Story Showcase에서 날짜·시각 표시 제거 — 글 카드 오른쪽 위 저장 시각, 댓글·답글 시각(사용자 요청). 시트 저장과 최신순 정렬은 그대로. 그 밖은 V45 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
 <!-- EvEn V45 (2026-11-13, Claude): Aliens 카드 이름(Zeeto's class)이 폰 너비에서 칸보다 넓어 오른쪽으로 치우치던 것을 가운데 정렬로 고침(CSS 1줄). 카드 설명 문구 "수업 전에 미리 봄"→"오늘 수업 스포", "영어 가르쳐 주삼!"→"가르쳐주삼!"(폰에서 한 줄에 들어가게, 사용자 선택). 그 밖은 V44 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
 <!-- EvEn V44 (2026-11-12, Claude): Planet Builders 학년 카드 왼쪽 색 줄(border-left) 제거 — 사용자 요청. 그 밖은 V43 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
 <!-- EvEn V43 (2026-11-09, Claude): Daily Log Practice 채점 보강 — 교정문에 오류가 남지 않게 지시문 수정(오류/취향 구분, 교정문은 오류 0), 교정문 재확인 1회, 2차에서 전혀 다른 문장 쓰기 막음, 쉼표 뒤 띄어쓰기 사전 확인, 권유 말투. 프론트 단독 배포(서버 AS V43 그대로). -->
@@ -5756,9 +5757,10 @@ async function openNoticeModal() {
         else if (p.stage === 'response') pBadge += ` <span style="font-size:0.68rem; background:#e8f0eb; color:#4a5d4e; font-weight:bold; padding:1px 5px; border-radius:5px;">2nd</span>`;
 
         // 1. 원댓글 그리기
+        // ★ V46(2026-11-27): 댓글 시각 표시 제거(사용자 요청). date는 서버·시트에 그대로 저장됨.
         commentHtml += `
           <div style="${pBg} padding:8px 10px; border-radius:10px; margin-bottom:5px;">
-            <div style="font-size:0.85rem;"><b>${pAnimal}</b> ${pBadge} <span style="font-size:0.7rem; color:#999; float:right;">${formatTime(p.date)}</span></div>
+            <div style="font-size:0.85rem;"><b>${pAnimal}</b> ${pBadge}</div>
             <div style="font-size:0.9rem; margin-top:3px; word-break:break-all;">${escapeHtml(p.text)}</div>
             ${!isMyPost ? `<div style="font-size:0.75rem; color:#999; cursor:pointer; margin-top:5px; font-weight:bold; display:inline-block;" onclick="prepareReply('${jsAttr(post.id)}', '${jsAttr(p.commentId)}', '${jsAttr(pAnimal)}')">↳ 답글 달기</div>` : ''}
           </div>
@@ -5777,7 +5779,7 @@ async function openNoticeModal() {
           // 안으로 쏙 들어간(margin-left:20px) 대댓글 스타일
           commentHtml += `
             <div style="${cBg} padding:8px 10px; border-radius:10px; margin-bottom:5px; margin-left:20px; border-left:3px solid #ccc;">
-              <div style="font-size:0.85rem;"><b>${cAnimal}</b> ${cBadge} <span style="font-size:0.7rem; color:#999; float:right;">${formatTime(child.date)}</span></div>
+              <div style="font-size:0.85rem;"><b>${cAnimal}</b> ${cBadge}</div>
               <div style="font-size:0.9rem; margin-top:3px; word-break:break-all;">${escapeHtml(child.text)}</div>
             </div>
           `;
@@ -5825,10 +5827,10 @@ async function openNoticeModal() {
           <button onclick="playShowcaseTts('${escapeHtml(post.audioReal)}', this)" style="width:100%; border:1px solid #d2e3d5; background:white; color:#4a5d4e; border-radius:9px; padding:8px; font-family:inherit; font-size:0.82rem; font-weight:bold; cursor:pointer;">▶️ 진짜 목소리 듣기</button>
         </div>` : ''}`;
       }
+      // ★ V46(2026-11-27): 카드 오른쪽 위 저장 시각 표시 제거(사용자 요청). 최신순 정렬은 post.date를 그대로 씀.
       postDiv.innerHTML = `
         <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
           <span style="font-size:0.75rem; background:#4a5d4e; color:white; padding:3px 8px; border-radius:10px; font-weight:bold;">Lesson ${escapeHtml(String(post.lesson))}</span>
-          <span style="font-size:0.75rem; color:#999;">${formatTime(post.date)}</span>
         </div>
         ${isMyPost ? `<div style="font-size:0.75rem; color:#4a5d4e; font-weight:bold; margin-bottom:5px;">✨ 내가 쓴 스토리 (좋아요/댓글 불가)</div>` : ''}
 
