@@ -1,3 +1,4 @@
+<!-- EvEn V47 (2026-11-27, Claude): 저장된 My Story 기록 표시 두 가지 수정 — ① Zeeto 피드백·Oops Point·힌트의 작은따옴표·큰따옴표가 &#39; &quot;로 보이던 것(safeSavedHtml이 이미 이스케이프된 값을 한 번 더 바꿈) ② 힌트가 줄바꿈 없이 저장되던 것(제출 때 안 보이는 상자의 innerText) — 앞으로는 줄바꿈과 함께 저장, 이미 저장된 글은 보여 줄 때 서버 형식대로 줄을 다시 나눔(글자는 그대로). 그 밖은 V46 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
 <!-- EvEn V46 (2026-11-27, Claude): Story Showcase에서 날짜·시각 표시 제거 — 글 카드 오른쪽 위 저장 시각, 댓글·답글 시각(사용자 요청). 시트 저장과 최신순 정렬은 그대로. 그 밖은 V45 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
 <!-- EvEn V45 (2026-11-13, Claude): Aliens 카드 이름(Zeeto's class)이 폰 너비에서 칸보다 넓어 오른쪽으로 치우치던 것을 가운데 정렬로 고침(CSS 1줄). 카드 설명 문구 "수업 전에 미리 봄"→"오늘 수업 스포", "영어 가르쳐 주삼!"→"가르쳐주삼!"(폰에서 한 줄에 들어가게, 사용자 선택). 그 밖은 V44 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
 <!-- EvEn V44 (2026-11-12, Claude): Planet Builders 학년 카드 왼쪽 색 줄(border-left) 제거 — 사용자 요청. 그 밖은 V43 그대로. 프론트 단독 배포(서버 AS V43 그대로). -->
@@ -1854,12 +1855,97 @@
     safe = safe.replace(/<span style="color:#999; text-decoration:underline;[^>]*>/gi, '\x00PS\x00');
     safe = safe.replace(/<\/span>/gi, '\x00RE\x00');
     safe = safe.replace(/<\/?[a-zA-Z][^>]*>/g, '');  // 실제 HTML 태그만 제거
+    // ★ V47(2026-11-27): 저장값에 이미 들어 있는 &#39; &quot; &amp; &lt; &gt;를 먼저 글자로 되돌림.
+    // 서버(V39~)가 따옴표까지 이스케이프해 저장하는데 아래 줄이 &를 한 번 더 바꿔 화면에 "&#39;"가 그대로 보였음. 되돌린 뒤 바로 다시 이스케이프하므로 태그는 못 살아남음.
+    safe = safe.replace(/&#0*39;|&#x0*27;|&apos;/gi, "'").replace(/&quot;/gi, '"').replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&');
     safe = safe.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     safe = safe.replace(/\x00RS\x00/g, '<span style="color:#d9534f; font-weight:bold;">');
     safe = safe.replace(/\x00PS\x00/g, '<span style="color:#767676; text-decoration:underline; text-decoration-color:#c9c9c9; text-underline-offset:3px;">');
     safe = safe.replace(/\x00RE\x00/g, '</span>');
     safe = safe.replace(/\n/g, '<br>');
     return safe;
+  }
+
+  // ★ V47(2026-11-27): 화면에 안 보이는(display:none) 상자는 innerText가 <br> 줄바꿈을 버린다.
+  // My Story 제출은 Step 4에서 하는데 힌트 상자는 Step 2에 있어서, 힌트가 줄바꿈 없이 저장되던 원인.
+  // <br>를 \n으로 바꿔 읽으면 보이든 안 보이든 같은 글이 나온다.
+  function msElementText_(id) {
+    const el = document.getElementById(id);
+    if (!el) return '';
+    const copy = el.cloneNode(true);
+    copy.querySelectorAll('br').forEach(b => b.replaceWith('\n'));
+    return copy.textContent;
+  }
+
+  // ★ V47(2026-11-27): 이미 줄바꿈 없이 저장된 My Story 힌트(V39 형식)를 서버가 만든 모양대로 다시 줄을 나눈다.
+  // 서버 형식(AS gpt39GoalText_ / gpt39WordText_ / 힌트 카드): 문법 줄들 \n\n 단어 줄들 \n\n "1. 「인용」\n관찰\n행동" 카드들.
+  // 글자는 하나도 바꾸지 않고 \n만 넣는다. 형식이 맞지 않거나 이미 줄바꿈이 있으면 받은 글을 그대로 돌려준다.
+  function msHintRestoreBreaks_(saved) {
+    const s = String(saved == null ? '' : saved);
+    if (!s || /\n|<br\s*\/?>|&lt;br/i.test(s)) return s;
+    try {
+      const GOAL = [': 사용 시도를 찾았음. 「', ': 아직 사용한 부분을 찾지 못했음.', ': 사용 여부를 확정하기 어려움.'];
+      const splitSentences = body => {   // 문장 끝 부호 바로 뒤에 빈칸 없이 글자가 오면 줄이 붙은 자리 (「」 안은 건드리지 않음)
+        let out = '', depth = 0;
+        for (let i = 0; i < body.length; i++) {
+          const c = body[i]; out += c;
+          if (c === '「') depth++;
+          else if (c === '」') depth = Math.max(0, depth - 1);
+          else if (depth === 0 && (c === '.' || c === '!' || c === '?') && i + 1 < body.length && /[가-힣A-Za-z「“‘(\[]/.test(body[i + 1])) out += '\n';
+        }
+        return out;
+      };
+      let pos = 0;
+      const goalLines = [];
+      for (let k = 1; k <= 9; k++) {   // 1) "1. 문법 이름: 상태"
+        const head = k + '. ';
+        if (!s.startsWith(head, pos) || s.startsWith(head + '「', pos)) break;
+        let best = -1, which = -1;
+        GOAL.forEach((m, i) => { const at = s.indexOf(m, pos); if (at !== -1 && (best === -1 || at < best)) { best = at; which = i; } });
+        if (best === -1) return s;
+        let end = best + GOAL[which].length;
+        if (which === 0) { const close = s.indexOf('」', end); if (close === -1) return s; end = close + 1; }
+        goalLines.push(s.slice(pos, end)); pos = end;
+      }
+      if (!goalLines.length) return s;
+      const wordLines = [];
+      for (let guard = 0; guard < 12; guard++) {   // 2) "(선택 )단어: 상태"
+        if (pos >= s.length || s.startsWith('1. 「', pos) || s.startsWith('이번 ', pos)) break;
+        const colon = s.indexOf(': ', pos);
+        if (colon === -1 || colon - pos > 60 || /[「」]/.test(s.slice(pos, colon))) return s;
+        let end = colon + 2;
+        if (s.startsWith('「', end)) {
+          const close = s.indexOf('」', end); if (close === -1) return s;
+          end = close + 1;
+          if (s.startsWith(' 사용 확인', end)) end += ' 사용 확인'.length;
+          else if (s.startsWith(' · 용법 확인 필요', end)) end += ' · 용법 확인 필요'.length;
+          else return s;
+        } else if (s.startsWith('미사용', end)) end += '미사용'.length;
+        else if (s.startsWith('확인 필요', end)) end += '확인 필요'.length;
+        else return s;
+        wordLines.push(s.slice(pos, end)); pos = end;
+      }
+      if (!wordLines.length) return s;
+      const rest = s.slice(pos);   // 3) 힌트 카드 또는 한 줄 안내
+      if (!rest) return s;
+      let hintBlock;
+      if (rest.startsWith('이번 ')) hintBlock = rest;
+      else if (rest.startsWith('1. 「')) {
+        const cards = []; let p = 0;
+        for (let k = 1; k <= 9; k++) {
+          const close = rest.indexOf('」', p); if (close === -1) return s;
+          const next = rest.indexOf((k + 1) + '. 「', close);
+          const bodyEnd = next === -1 ? rest.length : next;
+          const body = rest.slice(close + 1, bodyEnd);
+          cards.push(rest.slice(p, close + 1) + (body ? '\n' + splitSentences(body) : ''));
+          p = bodyEnd;
+          if (next === -1) break;
+        }
+        hintBlock = cards.join('\n\n');
+      } else return s;
+      const out = goalLines.join('\n') + '\n\n' + wordLines.join('\n') + '\n\n' + hintBlock;
+      return out.replace(/\n/g, '') === s ? out : s;
+    } catch (e) { return s; }
   }
 
   window.addEventListener('load', () => { 
@@ -4417,7 +4503,7 @@ function gptStoryRetryRecordLabel_(r) {
       ...evidence, type: "ms_submit", userName: currentUserProfile, studentId: currentStudentId, token: currentToken, lesson: document.getElementById('ms-lesson').value,
       grammar: document.getElementById('ms-grammar').value, reqWords: msCombinedWords, title: document.getElementById('ms-title').value,
       draft: document.getElementById('ms-draft').value,
-      hint: document.getElementById('ms-zeeto-hint').innerText,
+      hint: msElementText_('ms-zeeto-hint'),   // ★ V47: innerText는 안 보이는 Step 2 상자에서 줄바꿈을 버림
       revision: document.getElementById('ms-revision').value,
       feedback: document.getElementById('ms-zeeto-feedback').innerHTML,
       finalStory: rawFinalStory,
@@ -4601,7 +4687,7 @@ function gptStoryRetryRecordLabel_(r) {
       htmlStory += `<summary style="padding: 12px; background: #e8f0eb; border-radius: 10px; font-weight: 900; color: #4a5d4e; cursor: pointer; margin-bottom: 10px; outline: none; list-style-position: inside;">📖 ${idx + 1}번째 Story: ${escapeHtml(currentStoryData.title || "제목 없음")}</summary>`;
 
       htmlStory += `<div class="log-detail-box"><div class="log-label">📌 Lesson ${escapeHtml(String(currentStoryData.lesson || "?"))}</div><div class="log-text" style="font-weight:bold; color:#4a5d4e;">${escapeHtml(currentStoryData.title || "?")}</div><div class="log-text" style="font-size:0.8rem; color:#666; margin-top:5px;">문법: ${escapeHtml(String(currentStoryData.grammar || ""))} | 단어: ${escapeHtml(String(currentStoryData.words || ""))}</div></div>`;
-      htmlStory += `<div class="log-detail-box"><div class="log-label">📝 나의 초안</div><div class="log-text">${escapeHtml(currentStoryData.draft || "-")}</div><div class="log-label" style="color:#d9534f; margin-top:10px;">👽 Zeeto's Hint</div><div class="log-text">${safeSavedHtml(currentStoryData.hint || "-")}</div></div>`;
+      htmlStory += `<div class="log-detail-box"><div class="log-label">📝 나의 초안</div><div class="log-text">${escapeHtml(currentStoryData.draft || "-")}</div><div class="log-label" style="color:#d9534f; margin-top:10px;">👽 Zeeto's Hint</div><div class="log-text">${safeSavedHtml(msHintRestoreBreaks_(currentStoryData.hint) || "-")}</div></div>`;
       htmlStory += `<div class="log-detail-box"><div class="log-label">✏️ 나의 수정본</div><div class="log-text">${escapeHtml(currentStoryData.revision || "-")}</div></div>`;
 
       // ★ V16(2026-08-11): 저장된 글도 표시 시점에 diff 재계산 (구버전 글은 ^마크로 폴백)
@@ -7229,7 +7315,7 @@ function switchStudentModal(type) {
             <div class="log-label">📝 초안</div>
             <div class="log-text">${escapeHtml(s.draft||'-')}</div>
             <div class="log-label" style="color:#d9534f; margin-top:8px;">👽 Zeeto's Hint</div>
-            <div class="log-text" style="color:#666;">${safeSavedHtml(s.hint||'-')}</div>
+            <div class="log-text" style="color:#666;">${safeSavedHtml(msHintRestoreBreaks_(s.hint)||'-')}</div>
           </div>
           <div class="log-detail-box">
             <div class="log-label">✏️ 수정본</div>
