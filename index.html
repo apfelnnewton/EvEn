@@ -3854,7 +3854,7 @@ function gptStoryRetryRecordLabel_(r) {
     showLoading("Zeeto 다시 호출 중... 🪄");
     const r = await performMsFinal();
     hideLoading();
-    if (r.sessionExpired || r.blocked) return;
+    if (r.sessionExpired || (r.blocked && !r.message)) return; // ★ V48: 검토 보류(blocked + 안내문)는 안내를 보여줌 — V42~V47은 여기서 조용히 끝나 학생 화면에 아무것도 안 떴음(1106, 11/22)
     const isOnStep3 = document.getElementById('story-step-3').classList.contains('active');
     if (r.ok) {
       showFinalRetryBtn(false, '', null);
@@ -3898,7 +3898,7 @@ function gptStoryRetryRecordLabel_(r) {
       showLoading("최종본 만드는 중... 🪄");
       const r = await performMsFinal();
       hideLoading();
-      if (r.sessionExpired || r.blocked) return;
+      if (r.sessionExpired || (r.blocked && !r.message)) return; // ★ V48: 위와 같음
       if (!r.ok) {
         // ★ V10 수정(M6 fix): truncated / parseFailed / 일반 실패를 구분
         const msg = r.message || (r.truncated
